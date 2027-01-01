@@ -185,6 +185,8 @@ test.describe("Hardware", () => {
   test("a worn rig is rejected with named fixes, and the report persists and exports", async ({ page, audit }) => {
     test.setTimeout(420_000);
     void audit;
+    // the other tests here keep the rig in real time; this one is minutes of travel and checks verdicts, not pace
+    await page.addInitScript(() => Object.assign(window, { __rigRate: 8 }));
     await bring(page, "worn");
     await page.getByTestId("run-tests").click();
     await expect(page.getByTestId("save-report")).toBeVisible({ timeout: 360_000 });
