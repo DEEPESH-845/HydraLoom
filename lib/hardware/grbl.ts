@@ -54,7 +54,7 @@ export interface DriverEvent {
   text: string;
 }
 
-const POLL_MS = 100;
+export const POLL_MS = 100;
 /** GRBL does not answer status requests while it homes. */
 const HOMING_LIMIT_MS = 90_000;
 /** A connection that never reports GRBL within this is something else on the port. */

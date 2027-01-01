@@ -133,6 +133,27 @@ describe("acceptance tests", () => {
     const steps = Number(/\$100=([\d.]+)/.exec(s)![1]);
     assert.ok(Math.abs(steps - 80 / WORN.scaleX) < 0.15, `suggested ${steps}, true ${80 / WORN.scaleX}`);
   });
+  it("a sped-up rig outruns real time, and a stalled page slows it instead of faulting the link", async () => {
+    const emu = new GrblEmulator(HEALTHY);
+    const d = new GrblDriver(emu, emu.now);
+    emu.runFast(8, () => d.tick());
+    try {
+      await d.start(false);
+      assert.ok(d.supervisor.arm(ARM_PHRASE, d.now()).ok);
+      const real = performance.now();
+      const sim = d.now();
+      await d.run({ kind: "HOME", source: "operator" });
+      const until = performance.now() + 200; // 1.6 s of machine time at this rate, three times the heartbeat limit
+      while (performance.now() < until);
+      const r = await d.run({ kind: "MOVE", x: 40, y: 12, speed: 10, source: "operator" });
+      assert.equal(d.supervisor.state, "ARMED");
+      assert.ok(Math.abs(r.ms - twinMs(Math.hypot(40, 12), 10)) < 250, `${r.ms}`);
+      assert.ok(d.now() - sim > 2 * (performance.now() - real), "faster than real time");
+    } finally {
+      emu.close();
+    }
+  });
+
   it("without a gauge, true-position tests say not measured instead of passing", async () => {
     const r = await rig();
     const t = await runTest("repeatability", r.d, null, () => {});

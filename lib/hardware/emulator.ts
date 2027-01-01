@@ -5,7 +5,7 @@
 
 import { GANTRY } from "../sim/constants";
 import { mulberry32 } from "../sim/rng";
-import type { Transport } from "./grbl";
+import { POLL_MS, type Transport } from "./grbl";
 
 export interface RigFaults {
   /** lost motion on reversal, mm */
@@ -25,6 +25,10 @@ export interface RigFaults {
 
 export const HEALTHY: RigFaults = { backlashMm: 0.08, scaleX: 1.0008, scaleY: 1.0004, lostPerMoveMm: 0, noiseMm: 0.03, accel: GANTRY.accel * 10, latencyMs: 8 };
 export const WORN: RigFaults = { backlashMm: 0.9, scaleX: 1.012, scaleY: 1.001, lostPerMoveMm: 0.12, noiseMm: 0.06, accel: 180, latencyMs: 30 };
+
+/** runFast: simulated ms per step, and the most steps taken before the driver gets to react (40 ms, under one poll) */
+const STEP_MS = 5;
+const MAX_STEPS = 8;
 
 export class GrblEmulator implements Transport {
   readonly kind = "simulated" as const;
@@ -67,6 +71,28 @@ export class GrblEmulator implements Transport {
       this.advance(((t - last) / 1000) * rate);
       last = t;
     }, 10);
+    return this;
+  }
+
+  /** The machine's own clock, ms. */
+  readonly now = (): number => this.clock * 1000;
+
+  /**
+   * Test hook: up to `rate` times real time, for a driver that reads `now` and is polled from here. Both sides share one
+   * clock and it moves in small steps, so a slow browser slows the rig down instead of tripping the 500 ms heartbeat.
+   */
+  runFast(rate: number, tick: () => void): this {
+    let last = performance.now();
+    let step = 0;
+    this.timer = setInterval(() => {
+      const t = performance.now();
+      const steps = Math.min(MAX_STEPS, Math.round(((t - last) * rate) / STEP_MS));
+      last = t;
+      for (let i = 0; i < steps; i++) {
+        this.advance(STEP_MS / 1000);
+        if (++step % (POLL_MS / STEP_MS) === 0) tick();
+      }
+    }, STEP_MS);
     return this;
   }
 

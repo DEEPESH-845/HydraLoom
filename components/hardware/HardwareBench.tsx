@@ -56,13 +56,13 @@ export function HardwareBench() {
   }, []);
   useInterval(() => bump((n) => n + 1), 100, driver !== null);
 
-  const connect = async (make: () => Promise<{ d: GrblDriver; e: GrblEmulator | null }>) => {
+  const connect = async (make: () => Promise<{ d: GrblDriver; e: GrblEmulator | null; poll?: boolean }>) => {
     setError(null);
     setConnecting(true);
     try {
-      const { d, e } = await make();
+      const { d, e, poll } = await make();
       try {
-        await d.start();
+        await d.start(poll);
       } catch (err) {
         await d.close();
         throw err;
@@ -80,8 +80,15 @@ export function HardwareBench() {
   };
   const connectEmulator = (worn: boolean) =>
     connect(async () => {
-      const e = new GrblEmulator(worn ? WORN : HEALTHY).run();
-      return { d: new GrblDriver(e), e };
+      const e = new GrblEmulator(worn ? WORN : HEALTHY);
+      // e2e only, like window.__labStore: the full acceptance run takes minutes at real speed
+      const rate = process.env.NODE_ENV === "production" ? 1 : ((window as unknown as { __rigRate?: number }).__rigRate ?? 1);
+      if (rate > 1) {
+        const d = new GrblDriver(e, e.now);
+        e.runFast(rate, () => d.tick());
+        return { d, e, poll: false };
+      }
+      return { d: new GrblDriver(e.run()), e };
     });
   const connectSerial = () => connect(async () => ({ d: new GrblDriver(await openWebSerial()), e: null }));
   const disconnect = async () => {
